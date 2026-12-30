@@ -1,0 +1,2276 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>食物アレルギーあるあるビンゴ｜オンライン交流会ツール</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif;
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 45%, #ecfdf5 100%);
+      min-height: 100vh;
+    }
+    .bingo-cell {
+      transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.2s ease, border-color 0.2s ease;
+      user-select: none;
+    }
+    .bingo-cell:active {
+      transform: scale(0.97);
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.7); opacity: 0; }
+      75% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      50% { transform: translateX(4px); }
+      75% { transform: translateX(-3px); }
+    }
+    .animate-shake {
+      animation: shake 0.3s ease-in-out;
+    }
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+      50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+    }
+    .reach-glow {
+      animation: pulseBorder 1.8s infinite;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #fef3c7; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: #f59e0b; border-radius: 9999px; }
+  </style>
+</head>
+<body class="text-stone-800 pb-16">
+
+  <!-- Toast Banner -->
+  <div id="toastBanner" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden max-w-md w-[92%] bg-stone-900/95 text-white px-4 py-3 rounded-2xl shadow-xl border border-amber-400/40 flex items-center gap-3 text-sm">
+    <span id="toastIcon" class="text-xl">🔔</span>
+    <div id="toastMessage" class="flex-1 font-bold leading-snug"></div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-white/90 backdrop-blur-md border-b border-amber-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center text-xl font-black shadow">
+          🍀
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-black text-stone-800 tracking-tight">食物アレルギーあるあるビンゴ</h1>
+            <span id="roleBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+              主催者モード
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs text-stone-500 mt-0.5">
+            <span id="syncStatusBadge" class="inline-flex items-center gap-1 font-bold text-amber-700">
+              <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+              <span>ローカル同期モード（Firebase未設定）</span>
+            </span>
+            <span>｜</span>
+            <span>ルームID: <strong id="headerRoomId" class="font-mono text-stone-700">gift-room</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Header Actions -->
+      <div id="hostHeaderActions" class="flex flex-wrap items-center gap-2">
+        <button onclick="openFirebaseModal()" class="text-xs font-bold px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 transition flex items-center gap-1">
+          <span>☁️</span><span>クラウド同期設定</span>
+        </button>
+        <button onclick="copyInviteLink('player')" class="text-xs font-bold px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition flex items-center gap-1.5">
+          <span>🔗</span><span>参加者用リンクをコピー</span>
+        </button>
+        <button onclick="copyInviteLink('host')" class="text-xs font-bold px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition flex items-center gap-1">
+          <span>👑</span><span>主催者URLコピー</span>
+        </button>
+      </div>
+
+      <div id="playerHeaderActions" class="hidden flex items-center gap-2">
+        <button onclick="manualRefreshFromCloud()" class="text-xs font-bold px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition flex items-center gap-1">
+          <span>🔄</span><span>最新状態に更新</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-5xl mx-auto px-4 pt-5">
+
+    <!-- ========================================================= -->
+    <!-- HOST VIEW                                                 -->
+    <!-- ========================================================= -->
+    <section id="hostView" class="space-y-5">
+      <!-- Room & Session Info Bar -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-stone-500">ルームID（開催回ごとに変更可）</label>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <input id="hostRoomInput" type="text" class="px-2.5 py-1.5 text-sm font-mono font-bold border border-stone-300 rounded-xl w-36 focus:outline-none focus:border-amber-500" />
+              <button onclick="changeHostRoom()" class="px-3 py-1.5 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white rounded-xl transition">切替</button>
+            </div>
+          </div>
+          <div class="h-8 w-px bg-stone-200 hidden sm:block"></div>
+          <div class="flex items-center gap-4 text-xs">
+            <div class="bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200">
+              <span class="text-stone-500 block">現在のマス設定</span>
+              <strong id="hostSummaryGrid" class="text-sm text-amber-900">4×4（16マス）・自由選択</strong>
+            </div>
+            <div class="bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+              <span class="text-stone-500 block">発表済みお題</span>
+              <strong id="hostSummaryDrawn" class="text-sm text-emerald-900">0 / 36 問</strong>
+            </div>
+            <div class="bg-sky-50 px-3 py-1.5 rounded-xl border border-sky-200">
+              <span class="text-stone-500 block">参加中メンバー</span>
+              <strong id="hostSummaryPlayers" class="text-sm text-sky-900">0 名</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Host Tabs -->
+      <div class="grid grid-cols-3 gap-2 bg-white/80 p-1.5 rounded-2xl border border-amber-200 shadow-sm">
+        <button id="tabBtnDraw" onclick="switchHostTab('draw')" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-black transition bg-amber-500 text-white shadow">
+          🎰 1. お題抽選ルーレット
+        </button>
+        <button id="tabBtnConfig" onclick="switchHostTab('config')" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-black transition text-stone-600 hover:bg-amber-50">
+          ⚙️ 2. 参加者マス設定
+        </button>
+        <button id="tabBtnManage" onclick="switchHostTab('manage')" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-black transition text-stone-600 hover:bg-amber-50">
+          📊 3. お題編集・進捗＆記録
+        </button>
+      </div>
+
+      <!-- TAB 1: DRAW ROULETTE -->
+      <div id="hostTabDraw" class="space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Roulette Card -->
+          <div class="lg:col-span-7 bg-white rounded-3xl p-6 shadow-md border border-amber-200 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-black px-3 py-1 rounded-full bg-orange-100 text-orange-800">主催者抽選パネル</span>
+                <span id="remainingCountLabel" class="text-xs font-bold text-stone-500">残り 36 問</span>
+              </div>
+
+              <!-- Current Display Box -->
+              <div id="rouletteDisplay" class="min-h-[170px] rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 p-5 flex flex-col items-center justify-center text-center relative overflow-hidden">
+                <span id="rouletteCategory" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white text-amber-800 border border-amber-200 mb-2">
+                  準備完了
+                </span>
+                <p id="rouletteText" class="text-xl sm:text-2xl font-black text-stone-800 leading-relaxed">
+                  「ルーレットを回す！」を押して<br>お題を発表しましょう
+                </p>
+              </div>
+            </div>
+
+            <div class="mt-5 flex flex-wrap items-center gap-3">
+              <button id="spinBtn" onclick="spinRoulette()" class="flex-1 min-w-[200px] py-4 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-lg shadow-lg shadow-amber-500/25 transition transform active:scale-98 flex items-center justify-center gap-2">
+                <span>🎲</span><span>ルーレットを回す！</span>
+              </button>
+              <button onclick="resetDrawnTopics()" class="py-4 px-4 rounded-2xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs border border-stone-300 transition">
+                抽選履歴をリセット
+              </button>
+            </div>
+          </div>
+
+          <!-- Drawn History -->
+          <div class="lg:col-span-5 bg-white rounded-3xl p-5 shadow-md border border-amber-200 flex flex-col max-h-[380px]">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-black text-base text-stone-800 flex items-center gap-1.5">
+                <span>📣</span><span>発表済みお題の履歴</span>
+              </h2>
+              <span id="drawnBadgeCount" class="text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">0問発表済み</span>
+            </div>
+            <div id="drawnHistoryList" class="flex-1 overflow-y-auto space-y-2 pr-1">
+              <p class="text-xs text-stone-400 text-center py-10">まだお題は発表されていません</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- All Topics Manual Toggle -->
+        <div class="bg-white rounded-3xl p-5 shadow-sm border border-amber-200">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="font-black text-base text-stone-800">📋 全お題一覧（タップで手動発表 / 取消）</h3>
+              <p class="text-xs text-stone-500">参加者の画面では、ここで「発表済み（緑）」になっているお題のマスだけ開けるようになります。</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="hostDrawCatFilter" onchange="renderHostDrawTopicList()" class="text-xs font-bold px-3 py-2 rounded-xl border border-stone-300 bg-stone-50">
+                <option value="ALL">すべてのカテゴリ</option>
+                <option value="外食・旅行">外食・旅行</option>
+                <option value="学校・成長・医療">学校・成長・医療</option>
+                <option value="日常・ケア・工夫">日常・ケア・工夫</option>
+                <option value="気持ち・周囲とのやり取り">気持ち・周囲とのやり取り</option>
+              </select>
+              <input id="hostDrawSearch" oninput="renderHostDrawTopicList()" type="text" placeholder="キーワード検索..." class="text-xs px-3 py-2 rounded-xl border border-stone-300 w-44" />
+            </div>
+          </div>
+          <div id="hostDrawTopicGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[420px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: PARTICIPANT CELL SETTINGS -->
+      <div id="hostTabConfig" class="hidden space-y-5">
+        <div class="bg-white rounded-3xl p-6 shadow-sm border border-amber-200 space-y-6">
+          <div>
+            <h2 class="text-lg font-black text-stone-800 mb-1">⚙️ 参加者のビンゴマス設定</h2>
+            <p class="text-xs text-stone-500">変更内容はクラウド同期および共有リンクを通じて参加者画面へ即座に反映されます。</p>
+          </div>
+
+          <!-- Grid Size -->
+          <div class="space-y-2">
+            <label class="block text-sm font-black text-stone-700">1. マス目のサイズ</label>
+            <div class="grid grid-cols-3 gap-3 max-w-lg">
+              <button type="button" onclick="setHostGridSize(3)" id="gridSizeBtn3" class="p-3.5 rounded-2xl border-2 text-center transition font-black">
+                <div class="text-lg">3 × 3</div>
+                <div class="text-xs font-bold text-stone-500">全9マス（短時間向け）</div>
+              </button>
+              <button type="button" onclick="setHostGridSize(4)" id="gridSizeBtn4" class="p-3.5 rounded-2xl border-2 text-center transition font-black">
+                <div class="text-lg">4 × 4</div>
+                <div class="text-xs font-bold text-stone-500">全16マス（標準）</div>
+              </button>
+              <button type="button" onclick="setHostGridSize(5)" id="gridSizeBtn5" class="p-3.5 rounded-2xl border-2 text-center transition font-black">
+                <div class="text-lg">5 × 5</div>
+                <div class="text-xs font-bold text-stone-500">全25マス（じっくり）</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Selection Mode -->
+          <div class="space-y-2">
+            <label class="block text-sm font-black text-stone-700">2. カード作成ルール</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+              <button type="button" onclick="setHostCardMode('choice')" id="cardModeBtnChoice" class="p-4 rounded-2xl border-2 text-left transition">
+                <div class="font-black text-sm text-stone-800">🙋 参加者が自分で選んで作成（おすすめ）</div>
+                <p class="text-xs text-stone-500 mt-1">参加者が自分に当てはまる項目を選び、開始前に好きな順番へ並べ替えて遊べます。</p>
+              </button>
+              <button type="button" onclick="setHostCardMode('fixed')" id="cardModeBtnFixed" class="p-4 rounded-2xl border-2 text-left transition">
+                <div class="font-black text-sm text-stone-800">📌 主催者が指定したマスを全員に配布</div>
+                <p class="text-xs text-stone-500 mt-1">主催者が下で選んだお題を全員のカードに固定配置します（並べ替えのみ可）。</p>
+              </button>
+            </div>
+          </div>
+
+          <!-- Fixed Slots Selector (shown when mode === 'fixed') -->
+          <div id="fixedSlotsConfigArea" class="hidden p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-black text-sm text-amber-900">📌 固定配置するお題を選択（<span id="fixedSelectedCount">0</span> / <span id="fixedRequiredCount">16</span> マス）</h3>
+                <p class="text-xs text-stone-600">選択した順番で参加者のカードに配置されます。</p>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="autoFillFixedTopics()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-500 text-white hover:bg-amber-600">ランダムで埋める</button>
+                <button onclick="clearFixedTopics()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-white border border-stone-300 text-stone-700 hover:bg-stone-100">クリア</button>
+              </div>
+            </div>
+            <div id="fixedTopicChecklist" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1"></div>
+          </div>
+
+          <!-- Share Code Export -->
+          <div class="pt-4 border-t border-stone-200 space-y-2">
+            <label class="block text-sm font-black text-stone-700">3. 参加者招待リンク＆設定共有コード</label>
+            <p class="text-xs text-stone-500">クラウド同期（Firebase）未設定の環境でも、以下のリンクを共有すれば現在のマス設定・お題・発表済み状態がそのまま参加者へ引き継がれます。</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="copyInviteLink('player')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm">
+                🔗 参加者招待URL（設定データ込み）をコピー
+              </button>
+              <button onclick="copyShareCode()" class="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-900 text-white text-xs font-black">
+                📋 共有コード（BINGO4:...）をコピー
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: TOPIC EDITOR, PARTICIPANT PROGRESS & ARCHIVE -->
+      <div id="hostTabManage" class="hidden space-y-6">
+
+        <!-- Live Participant Progress -->
+        <div class="bg-white rounded-3xl p-6 shadow-sm border border-amber-200 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-black text-stone-800 flex items-center gap-2">
+                <span>👥</span><span>参加者のリアルタイム進捗状況</span>
+              </h2>
+              <p class="text-xs text-stone-500">同じルームIDで参加中のメンバーのオープン数・リーチ・BINGO達成状況が自動表示されます。</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openImportProgressModal()" class="text-xs font-bold px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200">
+                📥 進捗コード（PROG4:...）を手動取込
+              </button>
+              <button onclick="saveSessionArchive()" class="text-xs font-black px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white shadow-sm">
+                💾 この回の記録を保存（終了アーカイブ）
+              </button>
+            </div>
+          </div>
+
+          <!-- Stats Summary -->
+          <div class="grid grid-cols-3 gap-3">
+            <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200 text-center">
+              <div class="text-xs font-bold text-stone-500">参加者数</div>
+              <div id="statTotalPlayers" class="text-2xl font-black text-stone-800">0<span class="text-xs font-bold ml-0.5">名</span></div>
+            </div>
+            <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+              <div class="text-xs font-bold text-amber-700">リーチ中</div>
+              <div id="statReachPlayers" class="text-2xl font-black text-amber-600">0<span class="text-xs font-bold ml-0.5">名</span></div>
+            </div>
+            <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+              <div class="text-xs font-bold text-emerald-700">BINGO達成！</div>
+              <div id="statBingoPlayers" class="text-2xl font-black text-emerald-600">0<span class="text-xs font-bold ml-0.5">名</span></div>
+            </div>
+          </div>
+
+          <!-- Player List Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b-2 border-stone-200 text-stone-500">
+                  <th class="py-2.5 px-3">お名前</th>
+                  <th class="py-2.5 px-3">開催日・回数</th>
+                  <th class="py-2.5 px-3">ステータス</th>
+                  <th class="py-2.5 px-3">オープン数</th>
+                  <th class="py-2.5 px-3">リーチ / BINGO</th>
+                  <th class="py-2.5 px-3">選んだお題・操作</th>
+                </tr>
+              </thead>
+              <tbody id="playerProgressTableBody" class="divide-y divide-stone-100">
+                <tr>
+                  <td colspan="6" class="py-8 text-center text-stone-400">まだ参加者のデータがありません（参加者用リンクを共有するとここに自動表示されます）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Session Archives -->
+        <div class="bg-white rounded-3xl p-6 shadow-sm border border-amber-200 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-black text-stone-800">🗂️ 終了後の開催記録アーカイブ</h2>
+              <p class="text-xs text-stone-500">保存した交流会の開催記録を一覧で確認し、レポートテキストやCSVとして書き出せます。</p>
+            </div>
+          </div>
+          <div id="archiveListContainer" class="space-y-3">
+            <p class="text-xs text-stone-400 text-center py-6">保存された開催記録はまだありません</p>
+          </div>
+        </div>
+
+        <!-- Topic Editor -->
+        <div class="bg-white rounded-3xl p-6 shadow-sm border border-amber-200 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-black text-stone-800">✏️ お題リストの編集・新規追加</h2>
+              <p class="text-xs text-stone-500">過去のオンライン交流会（gift）のテーマをベースにしたお題を自由に編集・追加できます。</p>
+            </div>
+            <button onclick="resetDefaultTopics()" class="text-xs font-bold px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300">
+              初期36問に戻す
+            </button>
+          </div>
+
+          <!-- Add New Topic -->
+          <div class="flex flex-wrap gap-2 p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
+            <select id="newTopicCategory" class="text-xs font-bold px-3 py-2 rounded-xl border border-amber-300 bg-white">
+              <option value="外食・旅行">外食・旅行</option>
+              <option value="学校・成長・医療">学校・成長・医療</option>
+              <option value="日常・ケア・工夫">日常・ケア・工夫</option>
+              <option value="気持ち・周囲とのやり取り">気持ち・周囲とのやり取り</option>
+            </select>
+            <input id="newTopicText" type="text" placeholder="新しい食物アレルギーあるあるを入力..." class="flex-1 min-w-[200px] text-xs px-3 py-2 rounded-xl border border-amber-300 bg-white" />
+            <button onclick="addNewTopic()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black">
+              ＋ お題を追加
+            </button>
+          </div>
+
+          <div id="topicEditorList" class="space-y-2 max-h-[380px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- PLAYER VIEW                                               -->
+    <!-- ========================================================= -->
+    <section id="playerView" class="hidden space-y-5">
+
+      <!-- Participant Profile Card -->
+      <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-amber-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-black text-stone-800 flex items-center gap-1.5">
+            <span>🪪</span><span>参加者プロフィール（主催者画面に自動共有されます）</span>
+          </h2>
+          <span id="playerRoomLabel" class="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600">room: gift-room</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-stone-500 mb-1">お名前（ニックネーム）</label>
+            <input id="playerNameInput" oninput="handlePlayerProfileChange()" type="text" placeholder="例：まつ / ふたは" class="w-full px-3 py-2 text-sm font-bold border border-stone-300 rounded-xl focus:outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-stone-500 mb-1">開催日付</label>
+            <input id="playerDateInput" onchange="handlePlayerProfileChange()" type="date" class="w-full px-3 py-2 text-sm font-bold border border-stone-300 rounded-xl focus:outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-stone-500 mb-1">交流会などの回数（第◯回）</label>
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-stone-500">第</span>
+              <input id="playerRoundInput" oninput="handlePlayerProfileChange()" type="text" placeholder="17" class="w-full px-3 py-2 text-sm font-bold border border-stone-300 rounded-xl focus:outline-none focus:border-amber-500" />
+              <span class="text-xs font-bold text-stone-500">回</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 1: CARD SETUP & REORDERING -->
+      <div id="playerStep1" class="space-y-5">
+        <div class="bg-white rounded-3xl p-5 shadow-sm border border-amber-200 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-xs font-black px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">STEP 1：準備フェーズ</span>
+              <h2 id="step1Title" class="text-lg font-black text-stone-800 mt-1">自分に当てはまる「あるある」を16個選ぼう！</h2>
+              <p id="step1Subtitle" class="text-xs text-stone-500">選んだマスはドラッグ＆ドロップ、または「2マス入替モード」でゲーム開始前まで自由に順番を変えられます。</p>
+            </div>
+            <div class="text-right">
+              <div class="text-xs font-bold text-stone-500">選択状況</div>
+              <div class="text-xl font-black text-amber-600"><span id="selectedCountNum">0</span> / <span id="requiredCountNum">16</span></div>
+            </div>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden">
+            <div id="selectionProgressBar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+
+          <!-- Action Controls -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnAutoFill" onclick="playerAutoFill()" class="text-xs font-bold px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 transition">
+                🎲 残りをランダムで埋める
+              </button>
+              <button onclick="playerShuffleCard()" class="text-xs font-bold px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 transition">
+                🔀 配置シャッフル
+              </button>
+              <button id="btnClearCard" onclick="playerClearCard()" class="text-xs font-bold px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 transition">
+                🗑️ クリア
+              </button>
+              <button id="btnSwapMode" onclick="toggleSwapMode()" class="text-xs font-bold px-3 py-2 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 transition">
+                ⇄ 2マス入替モード：OFF
+              </button>
+            </div>
+            <button id="btnStartGame" onclick="startBingoGame()" disabled class="px-5 py-2.5 rounded-2xl bg-emerald-600 disabled:bg-stone-300 hover:bg-emerald-700 text-white font-black text-sm shadow transition">
+              このカードでゲーム開始！ ▶
+            </button>
+          </div>
+
+          <!-- Preview / Reorder Grid -->
+          <div id="playerPreviewGrid" class="grid grid-cols-4 gap-2 sm:gap-3 bg-amber-50/70 p-3 rounded-2xl border border-amber-200"></div>
+        </div>
+
+        <!-- Topic Picker List (Hidden when host sets 'fixed' mode) -->
+        <div id="playerTopicPickerCard" class="bg-white rounded-3xl p-5 shadow-sm border border-amber-200 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-black text-base text-stone-800">📝 お題リストから選ぶ（タップで追加・解除）</h3>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="playerCatFilter" onchange="renderPlayerTopicPicker()" class="text-xs font-bold px-3 py-2 rounded-xl border border-stone-300 bg-stone-50">
+                <option value="ALL">すべてのカテゴリ</option>
+                <option value="外食・旅行">外食・旅行</option>
+                <option value="学校・成長・医療">学校・成長・医療</option>
+                <option value="日常・ケア・工夫">日常・ケア・工夫</option>
+                <option value="気持ち・周囲とのやり取り">気持ち・周囲とのやり取り</option>
+              </select>
+              <input id="playerSearchInput" oninput="renderPlayerTopicPicker()" type="text" placeholder="キーワード検索..." class="text-xs px-3 py-2 rounded-xl border border-stone-300 w-44" />
+            </div>
+          </div>
+          <div id="playerTopicPickerGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[420px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <!-- STEP 2: ACTIVE BINGO BOARD -->
+      <div id="playerStep2" class="hidden space-y-5">
+        <div class="bg-white rounded-3xl p-4 sm:p-6 shadow-md border border-amber-200 space-y-4">
+          <!-- Status Header -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">STEP 2：ビンゴ本番中</span>
+              <h2 class="text-lg font-black text-stone-800 mt-1">主催者が発表したお題のマスを開けよう！</h2>
+              <p class="text-xs text-stone-500">🔒「未発表」のマスはまだ開けません。主催者の発表に合わせて自動でロックが解除されます。</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="px-3 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+                <div class="text-[11px] font-bold text-stone-500">オープン</div>
+                <div id="playOpenedCount" class="text-lg font-black text-stone-800">0 / 16</div>
+              </div>
+              <div class="px-3 py-2 rounded-2xl bg-orange-50 border border-orange-200 text-center">
+                <div class="text-[11px] font-bold text-orange-700">リーチ</div>
+                <div id="playReachCount" class="text-lg font-black text-orange-600">0</div>
+              </div>
+              <div class="px-3 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+                <div class="text-[11px] font-bold text-emerald-700">BINGO</div>
+                <div id="playBingoCount" class="text-lg font-black text-emerald-600">0</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Latest Announced Banner -->
+          <div class="p-3 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs sm:text-sm">
+              <span class="px-2 py-0.5 rounded-lg bg-amber-500 text-white font-black text-[11px] shrink-0">最新発表</span>
+              <span id="playerLatestAnnounced" class="font-black text-stone-800">主催者の発表を待っています...</span>
+            </div>
+            <span id="playerDrawnTotalBadge" class="text-xs font-bold text-amber-800 shrink-0">発表済み 0問</span>
+          </div>
+
+          <!-- Active Bingo Grid -->
+          <div id="playerActiveGrid" class="grid grid-cols-4 gap-2 sm:gap-3"></div>
+
+          <!-- Footer Buttons -->
+          <div class="pt-3 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
+            <button onclick="returnToStep1()" class="text-xs font-bold px-3.5 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300">
+              ← 準備フェーズに戻す（並べ替え・変更）
+            </button>
+            <button onclick="copyPlayerChatReport()" class="text-xs font-black px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center gap-1.5">
+              <span>📋</span><span>進捗をチャット報告用にコピー</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Footer Role Switcher -->
+  <footer class="max-w-5xl mx-auto px-4 mt-10 text-center text-xs text-stone-400 space-y-1">
+    <p>食物アレルギー当事者・保護者オンライン交流会向けビンゴツール</p>
+    <div>
+      <button onclick="switchRoleManually()" class="underline hover:text-stone-600">
+        表示モード切替（現在：<span id="footerRoleText">主催者</span>）
+      </button>
+    </div>
+  </footer>
+
+  <!-- BINGO Celebration Modal -->
+  <div id="bingoModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 text-center shadow-2xl border-4 border-amber-400 animate-pop space-y-4">
+      <div class="text-5xl">🎉🎊🎉</div>
+      <h3 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-500 to-orange-600">
+        BINGO!! おめでとう！
+      </h3>
+      <p id="bingoModalSub" class="text-sm font-bold text-stone-600">
+        食物アレルギーあるあるビンゴ達成！ぜひチャットやマイクでみんなにシェアしましょう！
+      </p>
+      <div class="flex flex-col sm:flex-row gap-2 pt-2">
+        <button onclick="copyPlayerChatReport()" class="flex-1 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow">
+          📋 チャット報告用コピー
+        </button>
+        <button onclick="closeBingoModal()" class="py-3 px-4 rounded-2xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-sm">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase Config Modal -->
+  <div id="firebaseModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-amber-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-stone-800">☁️ 別端末リアルタイム同期（Firebase設定）</h3>
+        <button onclick="closeFirebaseModal()" class="text-stone-400 hover:text-stone-700 text-xl font-bold">✕</button>
+      </div>
+      <p class="text-xs text-stone-600 leading-relaxed">
+        GitHub Pages等でスマホとPCなど<strong>別端末同士の自動更新</strong>を行うには、Firebase Consoleで発行した <code class="bg-stone-100 px-1 rounded">firebaseConfig</code> のJSON（またはオブジェクト）を貼り付けて保存してください。
+      </p>
+      <textarea id="firebaseConfigInput" rows="7" placeholder='{
+  "apiKey": "AIzaSy...",
+  "authDomain": "your-app.firebaseapp.com",
+  "projectId": "your-app",
+  "storageBucket": "your-app.firebasestorage.app",
+  "messagingSenderId": "123456789",
+  "appId": "1:123456789:web:abcdef"
+}' class="w-full p-3 text-xs font-mono border border-stone-300 rounded-2xl focus:outline-none focus:border-amber-500"></textarea>
+      <div class="flex flex-wrap justify-between gap-2">
+        <button onclick="clearFirebaseConfig()" class="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 text-xs font-bold">
+          設定を解除
+        </button>
+        <div class="flex gap-2">
+          <button onclick="closeFirebaseModal()" class="px-4 py-2 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold">キャンセル</button>
+          <button onclick="saveFirebaseConfigFromModal()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black">保存してクラウド接続</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Progress Modal -->
+  <div id="importProgressModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-amber-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-stone-800">📥 参加者の進捗コード手動取込</h3>
+        <button onclick="closeImportProgressModal()" class="text-stone-400 hover:text-stone-700 text-xl font-bold">✕</button>
+      </div>
+      <p class="text-xs text-stone-600">チャットで参加者から送られた報告メッセージ（<code class="bg-stone-100 px-1 rounded">PROG4:...</code> を含むテキスト全体でもOK）を貼り付けてください。</p>
+      <textarea id="importProgressTextarea" rows="5" placeholder="ここにチャット報告文または PROG4:... を貼り付け" class="w-full p-3 text-xs font-mono border border-stone-300 rounded-2xl"></textarea>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeImportProgressModal()" class="px-4 py-2 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold">閉じる</button>
+        <button onclick="executeImportProgress()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black">取り込む</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Player Detail Modal (Host) -->
+  <div id="playerDetailModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-amber-200 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="playerDetailTitle" class="text-lg font-black text-stone-800">参加者のカード詳細</h3>
+        <button onclick="document.getElementById('playerDetailModal').classList.add('hidden')" class="text-stone-400 hover:text-stone-700 text-xl font-bold">✕</button>
+      </div>
+      <div id="playerDetailBody" class="space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getFirestore, doc, setDoc, onSnapshot, collection, serverTimestamp, getDoc
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    // =========================================================================
+    // ★ GitHub Pages等で全端末自動同期を使う場合は、ここに firebaseConfig を直接記入できます
+    // （空欄のままでも、画面右上の「☁️クラウド同期設定」からブラウザ保存が可能です）
+    // =========================================================================
+    const EMBEDDED_FIREBASE_CONFIG = {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    // =========================================================================
+    // 初期お題データ（過去のオンライン交流会レポート第11回〜第16回より抽出・全36問）
+    // =========================================================================
+    const DEFAULT_TOPICS = [
+      // 外食・旅行 (9)
+      { id: 1, category: "外食・旅行", text: "大手チェーン店（サイゼ・マック等）の安心感に頼りがち" },
+      { id: 2, category: "外食・旅行", text: "混んでる店内で店員さんにアレルゲンを聞きづらい" },
+      { id: 3, category: "外食・旅行", text: "大人数の飲み会で「安全メニューをちびちびゆっくり食べる」" },
+      { id: 4, category: "外食・旅行", text: "旅先で安全なお店が見つからず結局コンビニ飯になりがち" },
+      { id: 5, category: "外食・旅行", text: "外食前にSNSや公式サイトでメニュー・成分表を徹底リサーチ" },
+      { id: 6, category: "外食・旅行", text: "ソフトクリーム本体より「コーン」の乳・卵成分に引っかかる" },
+      { id: 7, category: "外食・旅行", text: "「唐揚げ粉」や「ハムのつなぎ」など隠れアレルゲンにヒヤッとした" },
+      { id: 8, category: "外食・旅行", text: "海外旅行・遠征にはパックご飯や非常食・指差しカードを持参" },
+      { id: 9, category: "外食・旅行", text: "屋台やキッチンカーは表示がなくて諦めることが多い" },
+
+      // 学校・成長・医療 (9)
+      { id: 10, category: "学校・成長・医療", text: "小学校の給食から中学校で「お弁当」になって気持ちが楽になった" },
+      { id: 11, category: "学校・成長・医療", text: "小児科を卒業したあと「大人向けのアレルギー専門医探し」に迷う" },
+      { id: 12, category: "学校・成長・医療", text: "血液検査（IgE）の数値と実際の症状の出方が一致しない" },
+      { id: 13, category: "学校・成長・医療", text: "修学旅行や合宿前に献立表・原材料一覧を取り寄せてチェック" },
+      { id: 14, category: "学校・成長・医療", text: "文字が読めない頃からアレルゲンの「漢字」を視覚で覚えた" },
+      { id: 15, category: "学校・成長・医療", text: "経口負荷試験のプレッシャーや体調によるブレに一喜一憂する" },
+      { id: 16, category: "学校・成長・医療", text: "「少し食べて様子見」から「確実な安全品だけ選ぶ」スタイルに変化" },
+      { id: 17, category: "学校・成長・医療", text: "エピペンや常備薬をカバンに入れ忘れて血の気が引いたことがある" },
+      { id: 18, category: "学校・成長・医療", text: "喉のちょっとした違和感で「気のせい？症状？」と緊張する" },
+
+      // 日常・ケア・工夫 (9)
+      { id: 19, category: "日常・ケア・工夫", text: "お菓子や差し入れをもらったらまず裏面の原材料表示を秒速スキャン" },
+      { id: 20, category: "日常・ケア・工夫", text: "手荒れからの経皮感作を防ぐため、水仕事の手袋＆保湿を徹底" },
+      { id: 21, category: "日常・ケア・工夫", text: "豆乳もNGでオーツミルク・アーモンドミルク・甘酒を開拓した" },
+      { id: 22, category: "日常・ケア・工夫", text: "卵や小麦の代わりに米粉・かぼちゃ・山芋などで工夫して作る" },
+      { id: 23, category: "日常・ケア・工夫", text: "「同じ工場で製造しています」のコンタミ表記をどこまで攻めるか悩む" },
+      { id: 24, category: "日常・ケア・工夫", text: "一人暮らしを始めてから自炊スキルと栄養管理力が爆上がりした" },
+      { id: 25, category: "日常・ケア・工夫", text: "原材料がシンプルで食べられる定番おにぎり・お菓子を常にストック" },
+      { id: 26, category: "日常・ケア・工夫", text: "食材の茹で湯気やテーブルの微量接触にも気を配る" },
+      { id: 27, category: "日常・ケア・工夫", text: "家族や友人が自然とパッケージ裏を見て「これ大丈夫だよ」と教えてくれる" },
+
+      // 気持ち・周囲とのやり取り (9)
+      { id: 28, category: "気持ち・周囲とのやり取り", text: "卵などが食べられないと言うと「人生8割損してる」と言われがち" },
+      { id: 29, category: "気持ち・周囲とのやり取り", text: "過剰に心配されるより「自分で判断するから普通に接してほしい」と思う" },
+      { id: 30, category: "気持ち・周囲とのやり取り", text: "友人との食事でどのタイミングでアレルギーを伝えるか毎回考える" },
+      { id: 31, category: "気持ち・周囲とのやり取り", text: "アレルゲン不使用の美味しいお菓子やお店を見つけた時の密かな感動" },
+      { id: 32, category: "気持ち・周囲とのやり取り", text: "場を盛り下げるのが申し訳なくて、つい「大丈夫、気にしないで」と言いがち" },
+      { id: 33, category: "気持ち・周囲とのやり取り", text: "同じアレルギー当事者と話すだけで「わかる〜！」と一気に心が軽くなる" },
+      { id: 34, category: "気持ち・周囲とのやり取り", text: "「少しなら大丈夫でしょ？」と悪気なく勧められて説明に困る" },
+      { id: 35, category: "気持ち・周囲とのやり取り", text: "アレルギー以外の「自分の好きなこと・強み」が心の支えになっている" },
+      { id: 36, category: "気持ち・周囲とのやり取り", text: "子どもの頃から自分の身を守る「伝える技術」が自然と鍛えられた" }
+    ];
+
+    // =========================================================================
+    // URL & Session State Initialization
+    // =========================================================================
+    const urlParams = new URLSearchParams(window.location.search);
+    let currentRole = urlParams.get("role") || (urlParams.get("room") && !urlParams.get("role") ? "player" : "host");
+    let roomId = urlParams.get("room") || localStorage.getItem("allergy_bingo_last_room") || "gift-room";
+    localStorage.setItem("allergy_bingo_last_room", roomId);
+
+    // Unique per-tab player ID so multiple tabs in same browser work independently
+    let playerSessionId = sessionStorage.getItem("allergy_bingo_tab_player_id");
+    if (!playerSessionId) {
+      playerSessionId = "p_" + Math.random().toString(36).substring(2, 10);
+      sessionStorage.setItem("allergy_bingo_tab_player_id", playerSessionId);
+    }
+
+    const STORAGE_KEY_HOST = () => `allergy_bingo_host_${roomId}`;
+    const STORAGE_KEY_PLAYER = () => `allergy_bingo_player_${roomId}_${playerSessionId}`;
+    const STORAGE_KEY_PLAYERS_MAP = () => `allergy_bingo_players_map_${roomId}`;
+    const STORAGE_KEY_ARCHIVES = "allergy_bingo_archives_v1";
+    const STORAGE_KEY_FB_CONFIG = "allergy_bingo_firebase_config_v1";
+
+    // Default Host State
+    let hostState = {
+      gridSize: 4, // 3, 4, 5
+      cardMode: "choice", // 'choice' | 'fixed'
+      fixedTopicIds: [],
+      topics: JSON.parse(JSON.stringify(DEFAULT_TOPICS)),
+      drawnIds: [],
+      drawnHistory: [], // { id, text, category, time }
+      updatedAt: Date.now()
+    };
+
+    // Default Player State
+    const todayStr = new Date().toISOString().split("T")[0];
+    let playerState = {
+      playerId: playerSessionId,
+      name: "",
+      date: todayStr,
+      round: "",
+      selectedIds: [], // ordered array of topic IDs
+      openedIds: [],   // opened topic IDs
+      step: 1,         // 1: setup/reorder, 2: active game
+      reachCount: 0,
+      bingoCount: 0,
+      updatedAt: Date.now()
+    };
+
+    let playersMap = {}; // { [playerId]: playerState }
+    let swapMode = false;
+    let swapFirstIndex = null;
+    let draggedIndex = null;
+    let isSpinning = false;
+    let lastKnownDrawnCount = 0;
+    let lastCelebratedBingoCount = 0;
+
+    // Firebase instances
+    let db = null;
+    let cloudConnected = false;
+    let unsubscribeRoom = null;
+    let unsubscribePlayers = null;
+
+    // =========================================================================
+    // Helper: Toast Notification
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg, icon = "🔔") {
+      const banner = document.getElementById("toastBanner");
+      document.getElementById("toastIcon").textContent = icon;
+      document.getElementById("toastMessage").textContent = msg;
+      banner.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.add("hidden");
+      }, 3600);
+    }
+
+    // =========================================================================
+    // Share Code Encoding / Decoding (BINGO4 & PROG4)
+    // =========================================================================
+    function encodeBase64Unicode(obj) {
+      const json = JSON.stringify(obj);
+      const bytes = new TextEncoder().encode(json);
+      let bin = "";
+      bytes.forEach(b => bin += String.fromCharCode(b));
+      return btoa(bin);
+    }
+
+    function decodeBase64Unicode(b64) {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const json = new TextDecoder().decode(bytes);
+      return JSON.parse(json);
+    }
+
+    function generateHostShareCode() {
+      const payload = {
+        r: roomId,
+        g: hostState.gridSize,
+        m: hostState.cardMode,
+        f: hostState.fixedTopicIds,
+        t: hostState.topics,
+        d: hostState.drawnIds
+      };
+      return "BINGO4:" + encodeBase64Unicode(payload);
+    }
+
+    function applyHostShareCode(rawStr) {
+      try {
+        const match = rawStr.match(/BINGO4:([A-Za-z0-9+/=]+)/);
+        if (!match) return false;
+        const data = decodeBase64Unicode(match[1]);
+        if (data.g) hostState.gridSize = data.g;
+        if (data.m) hostState.cardMode = data.m;
+        if (Array.isArray(data.f)) hostState.fixedTopicIds = data.f;
+        if (Array.isArray(data.t) && data.t.length > 0) hostState.topics = data.t;
+        if (Array.isArray(data.d)) hostState.drawnIds = data.d;
+        saveHostStateLocalOnly();
+        return true;
+      } catch (e) {
+        console.error("Failed to parse BINGO4 code", e);
+        return false;
+      }
+    }
+
+    function generatePlayerProgressCode() {
+      const payload = {
+        id: playerState.playerId,
+        n: playerState.name || "名無し参加者",
+        dt: playerState.date,
+        rd: playerState.round,
+        s: playerState.selectedIds,
+        o: playerState.openedIds,
+        rc: playerState.reachCount,
+        bc: playerState.bingoCount,
+        st: playerState.step
+      };
+      return "PROG4:" + encodeBase64Unicode(payload);
+    }
+
+    // =========================================================================
+    // Local & BroadcastChannel Synchronization
+    // =========================================================================
+    const bc = ("BroadcastChannel" in window) ? new BroadcastChannel(`allergy_bingo_bc_${roomId}`) : null;
+
+    if (bc) {
+      bc.onmessage = (ev) => {
+        const msg = ev.data;
+        if (!msg || msg.roomId !== roomId) return;
+        if (msg.type === "HOST_UPDATE") {
+          handleIncomingHostState(msg.payload, true);
+        } else if (msg.type === "PLAYER_UPDATE") {
+          playersMap[msg.payload.playerId] = msg.payload;
+          localStorage.setItem(STORAGE_KEY_PLAYERS_MAP(), JSON.stringify(playersMap));
+          if (currentRole === "host") renderPlayersProgressTable();
+        }
+      };
+    }
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === STORAGE_KEY_HOST() && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          handleIncomingHostState(parsed, true);
+        } catch (_) {}
+      }
+      if (e.key === STORAGE_KEY_PLAYERS_MAP() && e.newValue) {
+        try {
+          playersMap = JSON.parse(e.newValue);
+          if (currentRole === "host") renderPlayersProgressTable();
+        } catch (_) {}
+      }
+    });
+
+    function saveHostStateLocalOnly() {
+      hostState.updatedAt = Date.now();
+      localStorage.setItem(STORAGE_KEY_HOST(), JSON.stringify(hostState));
+      if (bc) bc.postMessage({ type: "HOST_UPDATE", roomId, payload: hostState });
+    }
+
+    async function persistHostState() {
+      saveHostStateLocalOnly();
+      renderAllHostUI();
+      if (cloudConnected && db) {
+        try {
+          await setDoc(doc(db, "bingo_rooms", roomId), {
+            gridSize: hostState.gridSize,
+            cardMode: hostState.cardMode,
+            fixedTopicIds: hostState.fixedTopicIds,
+            topics: hostState.topics,
+            drawnIds: hostState.drawnIds,
+            drawnHistory: hostState.drawnHistory,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        } catch (err) {
+          console.error("Cloud host sync error:", err);
+        }
+      }
+    }
+
+    async function persistPlayerState() {
+      playerState.updatedAt = Date.now();
+      localStorage.setItem(STORAGE_KEY_PLAYER(), JSON.stringify(playerState));
+      playersMap[playerState.playerId] = { ...playerState };
+      localStorage.setItem(STORAGE_KEY_PLAYERS_MAP(), JSON.stringify(playersMap));
+      if (bc) bc.postMessage({ type: "PLAYER_UPDATE", roomId, payload: playerState });
+
+      if (cloudConnected && db) {
+        try {
+          await setDoc(doc(db, "bingo_rooms", roomId, "players", playerState.playerId), {
+            ...playerState,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        } catch (err) {
+          console.error("Cloud player sync error:", err);
+        }
+      }
+    }
+
+    function handleIncomingHostState(newHostData, notifyIfNewDraw = false) {
+      const prevDrawnSet = new Set(hostState.drawnIds || []);
+      const nextDrawnIds = Array.isArray(newHostData.drawnIds) ? newHostData.drawnIds : [];
+      const newlyAnnouncedIds = nextDrawnIds.filter(id => !prevDrawnSet.has(id));
+
+      hostState = {
+        ...hostState,
+        ...newHostData
+      };
+      localStorage.setItem(STORAGE_KEY_HOST(), JSON.stringify(hostState));
+
+      // Enforce fixed mode if host switched to fixed
+      if (hostState.cardMode === "fixed" && hostState.fixedTopicIds.length > 0) {
+        const req = hostState.gridSize * hostState.gridSize;
+        if (playerState.step === 1) {
+          playerState.selectedIds = hostState.fixedTopicIds.slice(0, req);
+        }
+      }
+
+      // Trim selectedIds if gridSize shrunk
+      const reqCount = hostState.gridSize * hostState.gridSize;
+      if (playerState.selectedIds.length > reqCount) {
+        playerState.selectedIds = playerState.selectedIds.slice(0, reqCount);
+      }
+
+      // Remove openedIds that are no longer in drawnIds (if host reset)
+      const validDrawn = new Set(hostState.drawnIds);
+      playerState.openedIds = playerState.openedIds.filter(id => validDrawn.has(id));
+
+      if (currentRole === "host") {
+        renderAllHostUI();
+      } else {
+        renderAllPlayerUI();
+        if (notifyIfNewDraw && newlyAnnouncedIds.length > 0) {
+          const latestId = newlyAnnouncedIds[newlyAnnouncedIds.length - 1];
+          const t = hostState.topics.find(x => x.id === latestId);
+          if (t) {
+            showToast(`新着お題発表：「${t.text}」`, "📣");
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // Firebase Firestore Cloud Connection
+    // =========================================================================
+    function getActiveFirebaseConfig() {
+      if (EMBEDDED_FIREBASE_CONFIG && EMBEDDED_FIREBASE_CONFIG.apiKey && EMBEDDED_FIREBASE_CONFIG.projectId) {
+        return EMBEDDED_FIREBASE_CONFIG;
+      }
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY_FB_CONFIG);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function updateSyncBadgeUI(isCloud, errorMsg = "") {
+      const el = document.getElementById("syncStatusBadge");
+      if (isCloud) {
+        el.className = "inline-flex items-center gap-1 font-bold text-emerald-700";
+        el.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span><span>クラウド同期ON（別端末リアルタイム対応）</span>`;
+      } else {
+        el.className = "inline-flex items-center gap-1 font-bold text-amber-700";
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>${errorMsg || "ローカル同期モード（別端末同期は右上のクラウド設定から有効化）"}</span>`;
+      }
+    }
+
+    function connectFirebase() {
+      const cfg = getActiveFirebaseConfig();
+      if (!cfg) {
+        cloudConnected = false;
+        updateSyncBadgeUI(false);
+        return;
+      }
+      try {
+        const app = initializeApp(cfg);
+        db = getFirestore(app);
+        cloudConnected = true;
+        updateSyncBadgeUI(true);
+        subscribeToCloudRoom();
+      } catch (err) {
+        console.error("Firebase init failed:", err);
+        cloudConnected = false;
+        updateSyncBadgeUI(false, "Firebase接続エラー（設定を確認してください）");
+      }
+    }
+
+    function subscribeToCloudRoom() {
+      if (!db) return;
+      if (unsubscribeRoom) unsubscribeRoom();
+      if (unsubscribePlayers) unsubscribePlayers();
+
+      const roomRef = doc(db, "bingo_rooms", roomId);
+      unsubscribeRoom = onSnapshot(roomRef, (snap) => {
+        if (snap.exists()) {
+          handleIncomingHostState(snap.data(), true);
+        } else if (currentRole === "host") {
+          persistHostState();
+        }
+      }, (err) => {
+        console.error("Room snapshot error:", err);
+        updateSyncBadgeUI(false, "Firestore権限/通信エラー");
+      });
+
+      if (currentRole === "host") {
+        const playersCol = collection(db, "bingo_rooms", roomId, "players");
+        unsubscribePlayers = onSnapshot(playersCol, (snapshot) => {
+          snapshot.docs.forEach(d => {
+            playersMap[d.id] = { playerId: d.id, ...d.data() };
+          });
+          localStorage.setItem(STORAGE_KEY_PLAYERS_MAP(), JSON.stringify(playersMap));
+          renderPlayersProgressTable();
+        });
+      }
+    }
+
+    window.manualRefreshFromCloud = async () => {
+      if (!db) {
+        showToast("ローカル状態を最新化しました", "🔄");
+        renderAllPlayerUI();
+        return;
+      }
+      try {
+        const snap = await getDoc(doc(db, "bingo_rooms", roomId));
+        if (snap.exists()) {
+          handleIncomingHostState(snap.data(), false);
+          showToast("最新の発表状況を取得しました！", "✅");
+        }
+      } catch (e) {
+        showToast("取得に失敗しました", "⚠️");
+      }
+    };
+
+    window.openFirebaseModal = () => {
+      const cfg = getActiveFirebaseConfig();
+      document.getElementById("firebaseConfigInput").value = cfg ? JSON.stringify(cfg, null, 2) : "";
+      document.getElementById("firebaseModal").classList.remove("hidden");
+    };
+    window.closeFirebaseModal = () => document.getElementById("firebaseModal").classList.add("hidden");
+
+    window.saveFirebaseConfigFromModal = () => {
+      const raw = document.getElementById("firebaseConfigInput").value.trim();
+      try {
+        // Allow JS object literal or strict JSON
+        const normalized = raw
+          .replace(/const\s+firebaseConfig\s*=\s*/g, "")
+          .replace(/;$/g, "")
+          .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+          .replace(/'/g, '"');
+        const parsed = JSON.parse(normalized);
+        if (!parsed.apiKey || !parsed.projectId) throw new Error("Missing keys");
+        localStorage.setItem(STORAGE_KEY_FB_CONFIG, JSON.stringify(parsed));
+        closeFirebaseModal();
+        showToast("Firebase設定を保存しました！再読み込みして接続します...", "☁️");
+        setTimeout(() => location.reload(), 800);
+      } catch (e) {
+        alert("設定の形式が正しくありません。apiKey と projectId を含む JSON または firebaseConfig オブジェクトを貼り付けてください。");
+      }
+    };
+
+    window.clearFirebaseConfig = () => {
+      localStorage.removeItem(STORAGE_KEY_FB_CONFIG);
+      closeFirebaseModal();
+      showToast("クラウド設定を解除しました", "🗑️");
+      setTimeout(() => location.reload(), 600);
+    };
+
+    // =========================================================================
+    // Initial Load from LocalStorage & URL Share Payload
+    // =========================================================================
+    function loadInitialStates() {
+      // Load saved host state for room
+      try {
+        const savedHost = localStorage.getItem(STORAGE_KEY_HOST());
+        if (savedHost) {
+          hostState = { ...hostState, ...JSON.parse(savedHost) };
+        }
+      } catch (_) {}
+
+      // If URL contains ?data=BINGO4:..., apply it
+      const dataParam = urlParams.get("data");
+      if (dataParam) {
+        applyHostShareCode(dataParam);
+      }
+
+      // Load saved player state
+      try {
+        const savedPlayer = localStorage.getItem(STORAGE_KEY_PLAYER());
+        if (savedPlayer) {
+          playerState = { ...playerState, ...JSON.parse(savedPlayer) };
+        }
+      } catch (_) {}
+
+      // Load players map
+      try {
+        const savedMap = localStorage.getItem(STORAGE_KEY_PLAYERS_MAP());
+        if (savedMap) {
+          playersMap = JSON.parse(savedMap);
+        }
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // Role & Routing Management
+    // =========================================================================
+    function applyRoleUI() {
+      document.getElementById("headerRoomId").textContent = roomId;
+      document.getElementById("hostRoomInput").value = roomId;
+      document.getElementById("playerRoomLabel").textContent = `room: ${roomId}`;
+
+      if (currentRole === "host") {
+        document.getElementById("hostView").classList.remove("hidden");
+        document.getElementById("playerView").classList.add("hidden");
+        document.getElementById("hostHeaderActions").classList.remove("hidden");
+        document.getElementById("playerHeaderActions").classList.add("hidden");
+        document.getElementById("roleBadge").textContent = "主催者モード";
+        document.getElementById("roleBadge").className = "text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300";
+        document.getElementById("footerRoleText").textContent = "主催者モード";
+        renderAllHostUI();
+      } else {
+        document.getElementById("hostView").classList.add("hidden");
+        document.getElementById("playerView").classList.remove("hidden");
+        document.getElementById("hostHeaderActions").classList.add("hidden");
+        document.getElementById("playerHeaderActions").classList.remove("hidden");
+        document.getElementById("roleBadge").textContent = "参加者モード";
+        document.getElementById("roleBadge").className = "text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300";
+        document.getElementById("footerRoleText").textContent = "参加者モード";
+        renderAllPlayerUI();
+      }
+    }
+
+    window.switchRoleManually = () => {
+      const nextRole = currentRole === "host" ? "player" : "host";
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set("role", nextRole);
+      nextUrl.searchParams.set("room", roomId);
+      window.location.href = nextUrl.toString();
+    };
+
+    window.changeHostRoom = () => {
+      const val = document.getElementById("hostRoomInput").value.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!val) {
+        alert("半角英数字・ハイフン・アンダースコアでルームIDを入力してください");
+        return;
+      }
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set("role", "host");
+      nextUrl.searchParams.set("room", val);
+      nextUrl.searchParams.delete("data");
+      window.location.href = nextUrl.toString();
+    };
+
+    window.copyInviteLink = (targetRole) => {
+      const inviteUrl = new URL(window.location.href);
+      inviteUrl.searchParams.set("role", targetRole);
+      inviteUrl.searchParams.set("room", roomId);
+      if (targetRole === "player" && !cloudConnected) {
+        // Embed current state in URL when Firebase is not configured
+        inviteUrl.searchParams.set("data", generateHostShareCode());
+      } else {
+        inviteUrl.searchParams.delete("data");
+      }
+      navigator.clipboard.writeText(inviteUrl.toString()).then(() => {
+        showToast(targetRole === "player" ? "参加者用招待リンクをコピーしました！" : "主催者用URLをコピーしました！", "🔗");
+      });
+    };
+
+    window.copyShareCode = () => {
+      navigator.clipboard.writeText(generateHostShareCode()).then(() => {
+        showToast("設定共有コード（BINGO4:...）をコピーしました！", "📋");
+      });
+    };
+
+    // =========================================================================
+    // HOST LOGIC & UI RENDERING
+    // =========================================================================
+    window.switchHostTab = (tabName) => {
+      ["draw", "config", "manage"].forEach(t => {
+        const panel = document.getElementById("hostTab" + t.charAt(0).toUpperCase() + t.slice(1));
+        const btn = document.getElementById("tabBtn" + t.charAt(0).toUpperCase() + t.slice(1));
+        if (t === tabName) {
+          panel.classList.remove("hidden");
+          btn.className = "py-2.5 px-3 rounded-xl text-xs sm:text-sm font-black transition bg-amber-500 text-white shadow";
+        } else {
+          panel.classList.add("hidden");
+          btn.className = "py-2.5 px-3 rounded-xl text-xs sm:text-sm font-black transition text-stone-600 hover:bg-amber-50";
+        }
+      });
+      if (tabName === "manage") {
+        renderPlayersProgressTable();
+        renderArchiveList();
+        renderTopicEditorList();
+      }
+    };
+
+    function renderAllHostUI() {
+      const modeLabel = hostState.cardMode === "choice" ? "自由選択" : "主催者固定";
+      document.getElementById("hostSummaryGrid").textContent = `${hostState.gridSize}×${hostState.gridSize}（${hostState.gridSize ** 2}マス）・${modeLabel}`;
+      document.getElementById("hostSummaryDrawn").textContent = `${hostState.drawnIds.length} / ${hostState.topics.length} 問`;
+      document.getElementById("hostSummaryPlayers").textContent = `${Object.keys(playersMap).length} 名`;
+
+      const rem = hostState.topics.length - hostState.drawnIds.length;
+      document.getElementById("remainingCountLabel").textContent = `残り ${rem} 問`;
+      document.getElementById("drawnBadgeCount").textContent = `${hostState.drawnIds.length}問発表済み`;
+
+      // Latest drawn display
+      if (hostState.drawnIds.length > 0) {
+        const latestId = hostState.drawnIds[hostState.drawnIds.length - 1];
+        const latestTopic = hostState.topics.find(t => t.id === latestId);
+        if (latestTopic && !isSpinning) {
+          document.getElementById("rouletteCategory").textContent = latestTopic.category;
+          document.getElementById("rouletteText").textContent = latestTopic.text;
+        }
+      } else if (!isSpinning) {
+        document.getElementById("rouletteCategory").textContent = "準備完了";
+        document.getElementById("rouletteText").innerHTML = "「ルーレットを回す！」を押して<br>お題を発表しましょう";
+      }
+
+      renderDrawnHistory();
+      renderHostDrawTopicList();
+      renderHostConfigUI();
+      renderPlayersProgressTable();
+    }
+
+    window.spinRoulette = () => {
+      if (isSpinning) return;
+      const undrawn = hostState.topics.filter(t => !hostState.drawnIds.includes(t.id));
+      if (undrawn.length === 0) {
+        showToast("すべてのお題が発表済みです！", "🎉");
+        return;
+      }
+
+      isSpinning = true;
+      const btn = document.getElementById("spinBtn");
+      btn.disabled = true;
+      btn.classList.add("opacity-70");
+
+      const catEl = document.getElementById("rouletteCategory");
+      const textEl = document.getElementById("rouletteText");
+      let ticks = 0;
+      const maxTicks = 18;
+
+      const interval = setInterval(async () => {
+        const sample = undrawn[Math.floor(Math.random() * undrawn.length)];
+        catEl.textContent = sample.category;
+        textEl.textContent = sample.text;
+        ticks++;
+
+        if (ticks >= maxTicks) {
+          clearInterval(interval);
+          const chosen = undrawn[Math.floor(Math.random() * undrawn.length)];
+          catEl.textContent = `📣 発表！｜${chosen.category}`;
+          textEl.textContent = chosen.text;
+          textEl.classList.remove("animate-pop");
+          void textEl.offsetWidth;
+          textEl.classList.add("animate-pop");
+
+          hostState.drawnIds.push(chosen.id);
+          const nowTime = new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+          hostState.drawnHistory.unshift({
+            id: chosen.id,
+            text: chosen.text,
+            category: chosen.category,
+            time: nowTime
+          });
+
+          isSpinning = false;
+          btn.disabled = false;
+          btn.classList.remove("opacity-70");
+          await persistHostState();
+        }
+      }, 65);
+    };
+
+    window.toggleTopicDrawnManual = async (topicId) => {
+      const idx = hostState.drawnIds.indexOf(topicId);
+      const topic = hostState.topics.find(t => t.id === topicId);
+      if (!topic) return;
+
+      if (idx === -1) {
+        hostState.drawnIds.push(topicId);
+        const nowTime = new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+        hostState.drawnHistory.unshift({
+          id: topic.id,
+          text: topic.text,
+          category: topic.category,
+          time: nowTime
+        });
+        showToast(`「${topic.text}」を発表済みにしました`, "📣");
+      } else {
+        hostState.drawnIds.splice(idx, 1);
+        hostState.drawnHistory = hostState.drawnHistory.filter(h => h.id !== topicId);
+        showToast(`「${topic.text}」の発表を取り消しました`, "↩️");
+      }
+      await persistHostState();
+    };
+
+    window.resetDrawnTopics = async () => {
+      if (!confirm("抽選履歴と発表済み状態をすべてリセットしますか？")) return;
+      hostState.drawnIds = [];
+      hostState.drawnHistory = [];
+      await persistHostState();
+      showToast("抽選履歴をリセットしました", "🔄");
+    };
+
+    function renderDrawnHistory() {
+      const list = document.getElementById("drawnHistoryList");
+      if (!hostState.drawnHistory || hostState.drawnHistory.length === 0) {
+        list.innerHTML = `<p class="text-xs text-stone-400 text-center py-10">まだお題は発表されていません</p>`;
+        return;
+      }
+      list.innerHTML = hostState.drawnHistory.map((item, i) => `
+        <div class="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-2.5">
+          <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
+            ${hostState.drawnHistory.length - i}
+          </span>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between text-[10px] font-bold text-emerald-700">
+              <span>${item.category}</span>
+              <span>${item.time || ""}</span>
+            </div>
+            <p class="text-xs font-bold text-stone-800 leading-snug mt-0.5">${escapeHtml(item.text)}</p>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    window.renderHostDrawTopicList = () => {
+      const cat = document.getElementById("hostDrawCatFilter").value;
+      const kw = document.getElementById("hostDrawSearch").value.trim().toLowerCase();
+      const grid = document.getElementById("hostDrawTopicGrid");
+
+      const filtered = hostState.topics.filter(t => {
+        if (cat !== "ALL" && t.category !== cat) return false;
+        if (kw && !t.text.toLowerCase().includes(kw) && !t.category.toLowerCase().includes(kw)) return false;
+        return true;
+      });
+
+      grid.innerHTML = filtered.map(t => {
+        const isDrawn = hostState.drawnIds.includes(t.id);
+        return `
+          <button onclick="toggleTopicDrawnManual(${t.id})" class="text-left p-3 rounded-2xl border-2 transition flex items-start justify-between gap-2 ${
+            isDrawn
+              ? "bg-emerald-50 border-emerald-500 text-emerald-950 shadow-xs"
+              : "bg-white border-stone-200 hover:border-amber-300 text-stone-700"
+          }">
+            <div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isDrawn ? "bg-emerald-200 text-emerald-900" : "bg-stone-100 text-stone-500"}">
+                ${t.category}
+              </span>
+              <p class="text-xs font-bold mt-1 leading-snug">${escapeHtml(t.text)}</p>
+            </div>
+            <span class="text-xs font-black px-2 py-1 rounded-lg shrink-0 ${isDrawn ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-400"}">
+              ${isDrawn ? "発表済" : "未発表"}
+            </span>
+          </button>
+        `;
+      }).join("");
+    };
+
+    // Host Config UI
+    function renderHostConfigUI() {
+      [3, 4, 5].forEach(sz => {
+        const btn = document.getElementById("gridSizeBtn" + sz);
+        if (hostState.gridSize === sz) {
+          btn.className = "p-3.5 rounded-2xl border-2 border-amber-500 bg-amber-50 text-amber-900 text-center transition font-black shadow-xs";
+        } else {
+          btn.className = "p-3.5 rounded-2xl border-2 border-stone-200 bg-white text-stone-600 hover:border-amber-300 text-center transition font-black";
+        }
+      });
+
+      const choiceBtn = document.getElementById("cardModeBtnChoice");
+      const fixedBtn = document.getElementById("cardModeBtnFixed");
+      const fixedArea = document.getElementById("fixedSlotsConfigArea");
+
+      if (hostState.cardMode === "choice") {
+        choiceBtn.className = "p-4 rounded-2xl border-2 border-amber-500 bg-amber-50 text-left transition";
+        fixedBtn.className = "p-4 rounded-2xl border-2 border-stone-200 bg-white hover:border-amber-300 text-left transition";
+        fixedArea.classList.add("hidden");
+      } else {
+        fixedBtn.className = "p-4 rounded-2xl border-2 border-amber-500 bg-amber-50 text-left transition";
+        choiceBtn.className = "p-4 rounded-2xl border-2 border-stone-200 bg-white hover:border-amber-300 text-left transition";
+        fixedArea.classList.remove("hidden");
+        renderFixedTopicChecklist();
+      }
+    }
+
+    window.setHostGridSize = async (sz) => {
+      hostState.gridSize = sz;
+      const req = sz * sz;
+      if (hostState.fixedTopicIds.length > req) {
+        hostState.fixedTopicIds = hostState.fixedTopicIds.slice(0, req);
+      }
+      await persistHostState();
+      showToast(`マス目を ${sz}×${sz}（${req}マス）に変更しました`, "⚙️");
+    };
+
+    window.setHostCardMode = async (mode) => {
+      hostState.cardMode = mode;
+      if (mode === "fixed" && hostState.fixedTopicIds.length === 0) {
+        autoFillFixedTopics(false);
+      }
+      await persistHostState();
+      showToast(mode === "choice" ? "参加者自由選択モードに変更しました" : "主催者固定配布モードに変更しました", "⚙️");
+    };
+
+    function renderFixedTopicChecklist() {
+      const req = hostState.gridSize * hostState.gridSize;
+      document.getElementById("fixedSelectedCount").textContent = hostState.fixedTopicIds.length;
+      document.getElementById("fixedRequiredCount").textContent = req;
+      const container = document.getElementById("fixedTopicChecklist");
+
+      container.innerHTML = hostState.topics.map(t => {
+        const idx = hostState.fixedTopicIds.indexOf(t.id);
+        const selected = idx !== -1;
+        return `
+          <button type="button" onclick="toggleFixedTopic(${t.id})" class="p-2.5 rounded-xl border text-left text-xs flex items-start gap-2 transition ${
+            selected ? "bg-amber-100 border-amber-500 font-bold text-amber-950" : "bg-white border-stone-200 text-stone-700"
+          }">
+            <span class="w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${
+              selected ? "bg-amber-600 text-white" : "bg-stone-100 text-stone-400"
+            }">${selected ? idx + 1 : "+"}</span>
+            <span class="leading-snug">${escapeHtml(t.text)}</span>
+          </button>
+        `;
+      }).join("");
+    }
+
+    window.toggleFixedTopic = async (id) => {
+      const req = hostState.gridSize * hostState.gridSize;
+      const idx = hostState.fixedTopicIds.indexOf(id);
+      if (idx !== -1) {
+        hostState.fixedTopicIds.splice(idx, 1);
+      } else {
+        if (hostState.fixedTopicIds.length >= req) {
+          showToast(`最大 ${req} マスまで選択できます`, "⚠️");
+          return;
+        }
+        hostState.fixedTopicIds.push(id);
+      }
+      await persistHostState();
+    };
+
+    window.autoFillFixedTopics = async (save = true) => {
+      const req = hostState.gridSize * hostState.gridSize;
+      const pool = hostState.topics.map(t => t.id).filter(id => !hostState.fixedTopicIds.includes(id));
+      shuffleArray(pool);
+      while (hostState.fixedTopicIds.length < req && pool.length > 0) {
+        hostState.fixedTopicIds.push(pool.pop());
+      }
+      if (save) await persistHostState();
+    };
+
+    window.clearFixedTopics = async () => {
+      hostState.fixedTopicIds = [];
+      await persistHostState();
+    };
+
+    // Topic Editor
+    function renderTopicEditorList() {
+      const list = document.getElementById("topicEditorList");
+      list.innerHTML = hostState.topics.map((t, idx) => `
+        <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-stone-50 border border-stone-200">
+          <span class="text-xs font-mono font-bold text-stone-400 w-6">#${idx + 1}</span>
+          <select onchange="updateTopicCategory(${t.id}, this.value)" class="text-xs font-bold px-2 py-1.5 rounded-lg border border-stone-300 bg-white">
+            ${["外食・旅行", "学校・成長・医療", "日常・ケア・工夫", "気持ち・周囲とのやり取り"].map(c =>
+              `<option value="${c}" ${t.category === c ? "selected" : ""}>${c}</option>`
+            ).join("")}
+          </select>
+          <input type="text" value="${escapeHtml(t.text)}" onchange="updateTopicText(${t.id}, this.value)" class="flex-1 min-w-[200px] text-xs font-bold px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white" />
+          <button onclick="deleteTopic(${t.id})" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200">削除</button>
+        </div>
+      `).join("");
+    }
+
+    window.addNewTopic = async () => {
+      const cat = document.getElementById("newTopicCategory").value;
+      const txt = document.getElementById("newTopicText").value.trim();
+      if (!txt) return;
+      const maxId = hostState.topics.reduce((m, t) => Math.max(m, t.id), 0);
+      hostState.topics.unshift({ id: maxId + 1, category: cat, text: txt });
+      document.getElementById("newTopicText").value = "";
+      await persistHostState();
+      renderTopicEditorList();
+      showToast("新しいお題を追加しました！", "✨");
+    };
+
+    window.updateTopicCategory = async (id, cat) => {
+      const t = hostState.topics.find(x => x.id === id);
+      if (t) {
+        t.category = cat;
+        await persistHostState();
+      }
+    };
+
+    window.updateTopicText = async (id, txt) => {
+      const t = hostState.topics.find(x => x.id === id);
+      if (t && txt.trim()) {
+        t.text = txt.trim();
+        await persistHostState();
+        showToast("お題を更新しました", "✏️");
+      }
+    };
+
+    window.deleteTopic = async (id) => {
+      if (hostState.topics.length <= 9) {
+        alert("最低9問のお題が必要です");
+        return;
+      }
+      hostState.topics = hostState.topics.filter(t => t.id !== id);
+      hostState.drawnIds = hostState.drawnIds.filter(x => x !== id);
+      hostState.fixedTopicIds = hostState.fixedTopicIds.filter(x => x !== id);
+      await persistHostState();
+      renderTopicEditorList();
+      showToast("お題を削除しました", "🗑️");
+    };
+
+    window.resetDefaultTopics = async () => {
+      if (!confirm("お題リストを初期の36問に戻しますか？")) return;
+      hostState.topics = JSON.parse(JSON.stringify(DEFAULT_TOPICS));
+      hostState.drawnIds = [];
+      hostState.drawnHistory = [];
+      hostState.fixedTopicIds = [];
+      await persistHostState();
+      renderTopicEditorList();
+      showToast("初期36問に復元しました", "🔄");
+    };
+
+    // Participant Progress & Archives (Host)
+    function renderPlayersProgressTable() {
+      const list = Object.values(playersMap).sort((a, b) => (b.bingoCount - a.bingoCount) || (b.reachCount - a.reachCount) || ((b.openedIds?.length || 0) - (a.openedIds?.length || 0)));
+      const req = hostState.gridSize * hostState.gridSize;
+
+      document.getElementById("statTotalPlayers").innerHTML = `${list.length}<span class="text-xs font-bold ml-0.5">名</span>`;
+      document.getElementById("statReachPlayers").innerHTML = `${list.filter(p => (p.reachCount || 0) > 0 && (p.bingoCount || 0) === 0).length}<span class="text-xs font-bold ml-0.5">名</span>`;
+      document.getElementById("statBingoPlayers").innerHTML = `${list.filter(p => (p.bingoCount || 0) > 0).length}<span class="text-xs font-bold ml-0.5">名</span>`;
+
+      const tbody = document.getElementById("playerProgressTableBody");
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-stone-400">まだ参加者のデータがありません（参加者用リンクを共有するとここに自動表示されます）</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(p => {
+        const opened = (p.openedIds || []).length;
+        const statusBadge = p.step === 2
+          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">プレイ中</span>`
+          : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">カード作成中</span>`;
+        const bingoBadge = (p.bingoCount || 0) > 0
+          ? `<span class="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black">🎉 ${p.bingoCount} BINGO!</span>`
+          : (p.reachCount || 0) > 0
+            ? `<span class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-black">🔥 ${p.reachCount} リーチ</span>`
+            : `<span class="text-stone-400">-</span>`;
+
+        return `
+          <tr class="hover:bg-amber-50/50">
+            <td class="py-3 px-3 font-black text-stone-800">${escapeHtml(p.name || "名無し参加者")}</td>
+            <td class="py-3 px-3 text-stone-600">${escapeHtml(p.date || "-")} ${p.round ? `（第${escapeHtml(p.round)}回）` : ""}</td>
+            <td class="py-3 px-3">${statusBadge}</td>
+            <td class="py-3 px-3 font-bold">${opened} / ${req}</td>
+            <td class="py-3 px-3">${bingoBadge}</td>
+            <td class="py-3 px-3">
+              <button onclick="showPlayerCardDetail('${p.playerId}')" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold">
+                詳細を見る
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    window.showPlayerCardDetail = (pid) => {
+      const p = playersMap[pid];
+      if (!p) return;
+      document.getElementById("playerDetailTitle").textContent = `${p.name || "名無し参加者"} さんのビンゴカード`;
+      const items = (p.selectedIds || []).map((tid, idx) => {
+        const t = hostState.topics.find(x => x.id === tid);
+        const isOpen = (p.openedIds || []).includes(tid);
+        return `
+          <div class="p-2 rounded-xl border ${isOpen ? "bg-emerald-50 border-emerald-400 font-bold text-emerald-950" : "bg-stone-50 border-stone-200 text-stone-600"}">
+            <span class="text-[10px] font-mono text-stone-400">#${idx + 1}</span>
+            <p class="mt-0.5">${t ? escapeHtml(t.text) : `ID:${tid}`} ${isOpen ? "✅" : ""}</p>
+          </div>
+        `;
+      }).join("");
+      document.getElementById("playerDetailBody").innerHTML = `
+        <div class="flex flex-wrap gap-3 text-stone-600 font-bold">
+          <span>開催日: ${escapeHtml(p.date || "-")}</span>
+          <span>回数: 第${escapeHtml(p.round || "-")}回</span>
+          <span>オープン: ${(p.openedIds || []).length}マス</span>
+          <span>リーチ: ${p.reachCount || 0}</span>
+          <span>BINGO: ${p.bingoCount || 0}</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">${items || "<p>未選択</p>"}</div>
+      `;
+      document.getElementById("playerDetailModal").classList.remove("hidden");
+    };
+
+    window.openImportProgressModal = () => {
+      document.getElementById("importProgressTextarea").value = "";
+      document.getElementById("importProgressModal").classList.remove("hidden");
+    };
+    window.closeImportProgressModal = () => document.getElementById("importProgressModal").classList.add("hidden");
+
+    window.executeImportProgress = () => {
+      const raw = document.getElementById("importProgressTextarea").value;
+      const match = raw.match(/PROG4:([A-Za-z0-9+/=]+)/);
+      if (!match) {
+        alert("PROG4: から始まる進捗コードが見つかりませんでした。");
+        return;
+      }
+      try {
+        const d = decodeBase64Unicode(match[1]);
+        const pid = d.id || ("manual_" + Math.random().toString(36).substring(2, 7));
+        playersMap[pid] = {
+          playerId: pid,
+          name: d.n || "参加者",
+          date: d.dt || todayStr,
+          round: d.rd || "",
+          selectedIds: d.s || [],
+          openedIds: d.o || [],
+          reachCount: d.rc || 0,
+          bingoCount: d.bc || 0,
+          step: d.st || 2,
+          updatedAt: Date.now()
+        };
+        localStorage.setItem(STORAGE_KEY_PLAYERS_MAP(), JSON.stringify(playersMap));
+        renderPlayersProgressTable();
+        closeImportProgressModal();
+        showToast(`${playersMap[pid].name} さんの進捗を取り込みました！`, "📥");
+      } catch (e) {
+        alert("進捗コードの読み込みに失敗しました。");
+      }
+    };
+
+    // Archives
+    function getArchives() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY_ARCHIVES) || "[]");
+      } catch (_) {
+        return [];
+      }
+    }
+
+    window.saveSessionArchive = () => {
+      const players = Object.values(playersMap);
+      const sampleRound = players.find(p => p.round)?.round || "";
+      const sampleDate = players.find(p => p.date)?.date || todayStr;
+
+      const archiveEntry = {
+        archiveId: "arc_" + Date.now(),
+        savedAt: new Date().toLocaleString("ja-JP"),
+        roomId,
+        date: sampleDate,
+        round: sampleRound,
+        gridSize: hostState.gridSize,
+        drawnHistory: [...hostState.drawnHistory],
+        players: players.map(p => ({
+          name: p.name || "名無し参加者",
+          date: p.date || sampleDate,
+          round: p.round || sampleRound,
+          openedCount: (p.openedIds || []).length,
+          reachCount: p.reachCount || 0,
+          bingoCount: p.bingoCount || 0,
+          selectedTexts: (p.selectedIds || []).map(id => hostState.topics.find(t => t.id === id)?.text || "")
+        }))
+      };
+
+      const archives = getArchives();
+      archives.unshift(archiveEntry);
+      localStorage.setItem(STORAGE_KEY_ARCHIVES, JSON.stringify(archives));
+      renderArchiveList();
+      showToast("今回の開催記録をアーカイブに保存しました！", "💾");
+    };
+
+    function renderArchiveList() {
+      const archives = getArchives();
+      const container = document.getElementById("archiveListContainer");
+      if (archives.length === 0) {
+        container.innerHTML = `<p class="text-xs text-stone-400 text-center py-6">保存された開催記録はまだありません</p>`;
+        return;
+      }
+
+      container.innerHTML = archives.map((arc, idx) => `
+        <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-black px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900">
+                ${escapeHtml(arc.date)} ${arc.round ? `第${escapeHtml(arc.round)}回` : ""}
+              </span>
+              <span class="text-xs font-mono text-stone-400">room: ${escapeHtml(arc.roomId)}</span>
+            </div>
+            <p class="text-xs font-bold text-stone-700 mt-1">
+              参加 ${arc.players.length}名 ｜ 発表お題 ${arc.drawnHistory.length}問 ｜ BINGO達成 ${arc.players.filter(p => p.bingoCount > 0).length}名
+            </p>
+            <p class="text-[11px] text-stone-400">保存日時: ${arc.savedAt}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="copyArchiveReport(${idx})" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-stone-300 text-stone-700">
+              📋 レポート文コピー
+            </button>
+            <button onclick="downloadArchiveCSV(${idx})" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">
+              📊 CSV出力
+            </button>
+            <button onclick="deleteArchive(${idx})" class="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700">
+              削除
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    window.copyArchiveReport = (idx) => {
+      const arc = getArchives()[idx];
+      if (!arc) return;
+      const lines = [
+        `【食物アレルギーあるあるビンゴ 開催記録】`,
+        `開催日：${arc.date} ${arc.round ? `（第${arc.round}回）` : ""}`,
+        `ルームID：${arc.roomId}（${arc.gridSize}×${arc.gridSize}マス）`,
+        ``,
+        `■ 参加者成績（${arc.players.length}名）`,
+        ...arc.players.map(p => `・${p.name}：オープン ${p.openedCount}マス / リーチ ${p.reachCount} / BINGO ${p.bingoCount}`),
+        ``,
+        `■ 発表されたお題（${arc.drawnHistory.length}問）`,
+        ...arc.drawnHistory.slice().reverse().map((h, i) => `${i + 1}. [${h.category}] ${h.text}`)
+      ];
+      navigator.clipboard.writeText(lines.join("\n")).then(() => {
+        showToast("開催レポートテキストをコピーしました！", "📋");
+      });
+    };
+
+    window.downloadArchiveCSV = (idx) => {
+      const arc = getArchives()[idx];
+      if (!arc) return;
+      const rows = [
+        ["開催日", "回数", "お名前", "オープン数", "リーチ数", "BINGO数", "選択したお題一覧"]
+      ];
+      arc.players.forEach(p => {
+        rows.push([
+          arc.date,
+          arc.round ? `第${arc.round}回` : "",
+          p.name,
+          p.openedCount,
+          p.reachCount,
+          p.bingoCount,
+          p.selectedTexts.join(" / ")
+        ]);
+      });
+      const csvContent = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `allergy_bingo_${arc.date}_${arc.round || "record"}.csv`;
+      a.click();
+    };
+
+    window.deleteArchive = (idx) => {
+      if (!confirm("この開催記録を削除しますか？")) return;
+      const archives = getArchives();
+      archives.splice(idx, 1);
+      localStorage.setItem(STORAGE_KEY_ARCHIVES, JSON.stringify(archives));
+      renderArchiveList();
+    };
+
+    // =========================================================================
+    // PLAYER LOGIC & UI RENDERING
+    // =========================================================================
+    function renderAllPlayerUI() {
+      // Profile fields
+      if (document.activeElement !== document.getElementById("playerNameInput")) {
+        document.getElementById("playerNameInput").value = playerState.name || "";
+      }
+      document.getElementById("playerDateInput").value = playerState.date || todayStr;
+      if (document.activeElement !== document.getElementById("playerRoundInput")) {
+        document.getElementById("playerRoundInput").value = playerState.round || "";
+      }
+
+      const sz = hostState.gridSize;
+      const req = sz * sz;
+
+      // If host forced 'fixed' mode and player hasn't populated yet
+      if (hostState.cardMode === "fixed" && hostState.fixedTopicIds.length > 0 && playerState.selectedIds.length === 0) {
+        playerState.selectedIds = hostState.fixedTopicIds.slice(0, req);
+      }
+
+      if (playerState.step === 1) {
+        document.getElementById("playerStep1").classList.remove("hidden");
+        document.getElementById("playerStep2").classList.add("hidden");
+        renderPlayerStep1();
+      } else {
+        document.getElementById("playerStep1").classList.add("hidden");
+        document.getElementById("playerStep2").classList.remove("hidden");
+        renderPlayerStep2();
+      }
+    }
+
+    window.handlePlayerProfileChange = async () => {
+      playerState.name = document.getElementById("playerNameInput").value;
+      playerState.date = document.getElementById("playerDateInput").value;
+      playerState.round = document.getElementById("playerRoundInput").value;
+      await persistPlayerState();
+    };
+
+    function renderPlayerStep1() {
+      const sz = hostState.gridSize;
+      const req = sz * sz;
+      const count = playerState.selectedIds.length;
+
+      document.getElementById("selectedCountNum").textContent = count;
+      document.getElementById("requiredCountNum").textContent = req;
+      document.getElementById("selectionProgressBar").style.width = `${Math.min(100, (count / req) * 100)}%`;
+
+      const isFixed = hostState.cardMode === "fixed";
+      document.getElementById("step1Title").textContent = isFixed
+        ? `主催者が指定した${req}マスを確認・並べ替えよう！`
+        : `自分に当てはまる「あるある」を${req}個選ぼう！`;
+
+      document.getElementById("playerTopicPickerCard").classList.toggle("hidden", isFixed);
+      document.getElementById("btnAutoFill").classList.toggle("hidden", isFixed);
+      document.getElementById("btnClearCard").classList.toggle("hidden", isFixed);
+
+      const startBtn = document.getElementById("btnStartGame");
+      startBtn.disabled = count !== req;
+
+      // Preview Grid (with Drag & Drop + Swap Mode)
+      const grid = document.getElementById("playerPreviewGrid");
+      grid.className = `grid gap-2 sm:gap-3 bg-amber-50/70 p-3 rounded-2xl border border-amber-200 ${
+        sz === 3 ? "grid-cols-3" : sz === 5 ? "grid-cols-5" : "grid-cols-4"
+      }`;
+
+      let cellsHtml = "";
+      for (let i = 0; i < req; i++) {
+        const tid = playerState.selectedIds[i];
+        const topic = tid ? hostState.topics.find(t => t.id === tid) : null;
+        const isSwapTarget = swapMode && swapFirstIndex === i;
+
+        if (topic) {
+          cellsHtml += `
+            <div
+              draggable="true"
+              ondragstart="handleDragStart(event, ${i})"
+              ondragover="handleDragOver(event)"
+              ondrop="handleDrop(event, ${i})"
+              onclick="handlePreviewCellClick(${i})"
+              class="bingo-cell cursor-pointer min-h-[84px] sm:min-h-[96px] p-2.5 rounded-2xl border-2 flex flex-col justify-between relative ${
+                isSwapTarget
+                  ? "bg-sky-100 border-sky-500 ring-2 ring-sky-300"
+                  : "bg-white border-amber-300 hover:border-amber-500 shadow-xs"
+              }"
+            >
+              <div class="flex items-center justify-between text-[10px] font-black text-amber-700">
+                <span>#${i + 1}</span>
+                <span>${swapMode ? "入替対象" : "⠿ 移動可"}</span>
+              </div>
+              <p class="text-[11px] sm:text-xs font-bold text-stone-800 leading-snug line-clamp-3 my-auto">
+                ${escapeHtml(topic.text)}
+              </p>
+            </div>
+          `;
+        } else {
+          cellsHtml += `
+            <div class="min-h-[84px] sm:min-h-[96px] p-2.5 rounded-2xl border-2 border-dashed border-amber-300/80 bg-white/50 flex flex-col items-center justify-center text-center text-amber-700/60">
+              <span class="text-xs font-black">#${i + 1}</span>
+              <span class="text-[10px] font-bold mt-0.5">未選択</span>
+            </div>
+          `;
+        }
+      }
+      grid.innerHTML = cellsHtml;
+
+      if (!isFixed) {
+        renderPlayerTopicPicker();
+      }
+    }
+
+    // Drag & Drop Handlers
+    window.handleDragStart = (e, idx) => {
+      draggedIndex = idx;
+      e.dataTransfer.effectAllowed = "move";
+    };
+    window.handleDragOver = (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+    };
+    window.handleDrop = async (e, targetIdx) => {
+      e.preventDefault();
+      if (draggedIndex === null || draggedIndex === targetIdx) return;
+      if (!playerState.selectedIds[draggedIndex] || !playerState.selectedIds[targetIdx]) return;
+      const temp = playerState.selectedIds[draggedIndex];
+      playerState.selectedIds[draggedIndex] = playerState.selectedIds[targetIdx];
+      playerState.selectedIds[targetIdx] = temp;
+      draggedIndex = null;
+      await persistPlayerState();
+      renderPlayerStep1();
+    };
+
+    // Swap Mode (Touch-friendly)
+    window.toggleSwapMode = () => {
+      swapMode = !swapMode;
+      swapFirstIndex = null;
+      const btn = document.getElementById("btnSwapMode");
+      if (swapMode) {
+        btn.textContent = "⇄ 2マス入替モード：ON（2つタップ）";
+        btn.className = "text-xs font-black px-3 py-2 rounded-xl border-2 border-sky-500 bg-sky-500 text-white transition";
+      } else {
+        btn.textContent = "⇄ 2マス入替モード：OFF";
+        btn.className = "text-xs font-bold px-3 py-2 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 transition";
+      }
+      renderPlayerStep1();
+    };
+
+    window.handlePreviewCellClick = async (idx) => {
+      if (!playerState.selectedIds[idx]) return;
+      if (swapMode) {
+        if (swapFirstIndex === null) {
+          swapFirstIndex = idx;
+          renderPlayerStep1();
+        } else if (swapFirstIndex === idx) {
+          swapFirstIndex = null;
+          renderPlayerStep1();
+        } else {
+          const tmp = playerState.selectedIds[swapFirstIndex];
+          playerState.selectedIds[swapFirstIndex] = playerState.selectedIds[idx];
+          playerState.selectedIds[idx] = tmp;
+          swapFirstIndex = null;
+          await persistPlayerState();
+          renderPlayerStep1();
+          showToast("2つのマスを入れ替えました！", "⇄");
+        }
+      } else if (hostState.cardMode === "choice") {
+        // Remove on tap when not in swapMode
+        playerState.selectedIds.splice(idx, 1);
+        await persistPlayerState();
+        renderPlayerStep1();
+      }
+    };
+
+    window.renderPlayerTopicPicker = () => {
+      const cat = document.getElementById("playerCatFilter").value;
+      const kw = document.getElementById("playerSearchInput").value.trim().toLowerCase();
+      const grid = document.getElementById("playerTopicPickerGrid");
+
+      const filtered = hostState.topics.filter(t => {
+        if (cat !== "ALL" && t.category !== cat) return false;
+        if (kw && !t.text.toLowerCase().includes(kw) && !t.category.toLowerCase().includes(kw)) return false;
+        return true;
+      });
+
+      grid.innerHTML = filtered.map(t => {
+        const orderIdx = playerState.selectedIds.indexOf(t.id);
+        const isSelected = orderIdx !== -1;
+        return `
+          <button type="button" onclick="togglePlayerTopicSelection(${t.id})" class="text-left p-3 rounded-2xl border-2 transition flex items-start gap-2.5 ${
+            isSelected
+              ? "bg-amber-50 border-amber-500 text-amber-950 shadow-xs"
+              : "bg-white border-stone-200 hover:border-amber-300 text-stone-700"
+          }">
+            <span class="w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shrink-0 mt-0.5 ${
+              isSelected ? "bg-amber-500 text-white" : "bg-stone-100 text-stone-400"
+            }">
+              ${isSelected ? orderIdx + 1 : "+"}
+            </span>
+            <div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isSelected ? "bg-amber-200/70 text-amber-900" : "bg-stone-100 text-stone-500"}">
+                ${t.category}
+              </span>
+              <p class="text-xs font-bold mt-1 leading-snug">${escapeHtml(t.text)}</p>
+            </div>
+          </button>
+        `;
+      }).join("");
+    };
+
+    window.togglePlayerTopicSelection = async (tid) => {
+      const req = hostState.gridSize * hostState.gridSize;
+      const idx = playerState.selectedIds.indexOf(tid);
+      if (idx !== -1) {
+        playerState.selectedIds.splice(idx, 1);
+      } else {
+        if (playerState.selectedIds.length >= req) {
+          showToast(`すでに${req}個選択されています！`, "⚠️");
+          return;
+        }
+        playerState.selectedIds.push(tid);
+      }
+      await persistPlayerState();
+      renderPlayerStep1();
+    };
+
+    window.playerAutoFill = async () => {
+      const req = hostState.gridSize * hostState.gridSize;
+      const pool = hostState.topics.map(t => t.id).filter(id => !playerState.selectedIds.includes(id));
+      shuffleArray(pool);
+      while (playerState.selectedIds.length < req && pool.length > 0) {
+        playerState.selectedIds.push(pool.pop());
+      }
+      await persistPlayerState();
+      renderPlayerStep1();
+    };
+
+    window.playerShuffleCard = async () => {
+      if (playerState.selectedIds.length < 2) return;
+      shuffleArray(playerState.selectedIds);
+      await persistPlayerState();
+      renderPlayerStep1();
+      showToast("カードの配置をシャッフルしました！", "🔀");
+    };
+
+    window.playerClearCard = async () => {
+      playerState.selectedIds = [];
+      playerState.openedIds = [];
+      swapFirstIndex = null;
+      await persistPlayerState();
+      renderPlayerStep1();
+    };
+
+    window.startBingoGame = async () => {
+      const req = hostState.gridSize * hostState.gridSize;
+      if (playerState.selectedIds.length !== req) return;
+      swapMode = false;
+      swapFirstIndex = null;
+      playerState.step = 2;
+      evaluateBingoLines(false);
+      await persistPlayerState();
+      renderAllPlayerUI();
+      showToast("ビンゴ開始！主催者が発表したお題のマスを開けましょう！", "🎯");
+    };
+
+    window.returnToStep1 = async () => {
+      playerState.step = 1;
+      await persistPlayerState();
+      renderAllPlayerUI();
+    };
+
+    // STEP 2: Active Bingo Board
+    function renderPlayerStep2() {
+      const sz = hostState.gridSize;
+      const req = sz * sz;
+      const { reachCount, bingoCount, reachCellIndices, bingoCellIndices } = evaluateBingoLines(false);
+
+      document.getElementById("playOpenedCount").textContent = `${playerState.openedIds.length} / ${req}`;
+      document.getElementById("playReachCount").textContent = reachCount;
+      document.getElementById("playBingoCount").textContent = bingoCount;
+      document.getElementById("playerDrawnTotalBadge").textContent = `発表済み ${hostState.drawnIds.length}問`;
+
+      if (hostState.drawnIds.length > 0) {
+        const lastId = hostState.drawnIds[hostState.drawnIds.length - 1];
+        const lastTopic = hostState.topics.find(t => t.id === lastId);
+        document.getElementById("playerLatestAnnounced").textContent = lastTopic ? lastTopic.text : "発表済み";
+      } else {
+        document.getElementById("playerLatestAnnounced").textContent = "主催者の発表を待っています...";
+      }
+
+      const grid = document.getElementById("playerActiveGrid");
+      grid.className = `grid gap-2 sm:gap-3 ${
+        sz === 3 ? "grid-cols-3" : sz === 5 ? "grid-cols-5" : "grid-cols-4"
+      }`;
+
+      grid.innerHTML = playerState.selectedIds.slice(0, req).map((tid, idx) => {
+        const topic = hostState.topics.find(t => t.id === tid);
+        const isAnnounced = hostState.drawnIds.includes(tid);
+        const isOpened = playerState.openedIds.includes(tid);
+        const isBingoCell = bingoCellIndices.has(idx);
+        const isReachCell = !isOpened && reachCellIndices.has(idx);
+
+        let cardStyle = "";
+        let badgeHtml = "";
+
+        if (isOpened) {
+          cardStyle = isBingoCell
+            ? "bg-gradient-to-br from-amber-400 to-orange-500 border-amber-600 text-white shadow-md"
+            : "bg-emerald-500 border-emerald-600 text-white shadow-sm";
+          badgeHtml = `<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-white/25 text-white">わかる！済</span>`;
+        } else if (isAnnounced) {
+          cardStyle = `bg-white border-emerald-500 text-stone-800 hover:bg-emerald-50 cursor-pointer shadow-sm ${isReachCell ? "reach-glow" : ""}`;
+          badgeHtml = `<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">📣 発表済！タップ</span>`;
+        } else {
+          cardStyle = `bg-stone-100/90 border-stone-200 text-stone-400 cursor-not-allowed ${isReachCell ? "reach-glow" : ""}`;
+          badgeHtml = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-200/80 text-stone-500">🔒 未発表</span>`;
+        }
+
+        return `
+          <button
+            type="button"
+            id="activeCell_${idx}"
+            onclick="handleActiveCellTap(${idx}, ${tid})"
+            class="bingo-cell min-h-[92px] sm:min-h-[108px] p-2.5 rounded-2xl border-2 flex flex-col justify-between text-left relative ${cardStyle}"
+          >
+            <div class="flex items-center justify-between w-full gap-1">
+              ${badgeHtml}
+            </div>
+            <p class="text-[11px] sm:text-xs font-bold leading-snug my-auto">
+              ${topic ? escapeHtml(topic.text) : ""}
+            </p>
+          </button>
+        `;
+      }).join("");
+    }
+
+    window.handleActiveCellTap = async (idx, tid) => {
+      const isAnnounced = hostState.drawnIds.includes(tid);
+      if (!isAnnounced) {
+        const el = document.getElementById(`activeCell_${idx}`);
+        if (el) {
+          el.classList.remove("animate-shake");
+          void el.offsetWidth;
+          el.classList.add("animate-shake");
+        }
+        showToast("主催者がまだ発表していないお題のため選択できません", "🔒");
+        return;
+      }
+
+      const openIdx = playerState.openedIds.indexOf(tid);
+      if (openIdx === -1) {
+        playerState.openedIds.push(tid);
+      } else {
+        playerState.openedIds.splice(openIdx, 1);
+      }
+
+      const { bingoCount } = evaluateBingoLines(true);
+      await persistPlayerState();
+      renderPlayerStep2();
+
+      if (bingoCount > lastCelebratedBingoCount) {
+        lastCelebratedBingoCount = bingoCount;
+        triggerBingoCelebration(bingoCount);
+      } else if (bingoCount < lastCelebratedBingoCount) {
+        lastCelebratedBingoCount = bingoCount;
+      }
+    };
+
+    function evaluateBingoLines(updateState = true) {
+      const sz = hostState.gridSize;
+      const ids = playerState.selectedIds.slice(0, sz * sz);
+      const openedSet = new Set(playerState.openedIds);
+
+      const lines = [];
+      // Rows
+      for (let r = 0; r < sz; r++) {
+        const line = [];
+        for (let c = 0; c < sz; c++) line.push(r * sz + c);
+        lines.push(line);
+      }
+      // Cols
+      for (let c = 0; c < sz; c++) {
+        const line = [];
+        for (let r = 0; r < sz; r++) line.push(r * sz + c);
+        lines.push(line);
+      }
+      // Diagonals
+      const diag1 = [], diag2 = [];
+      for (let i = 0; i < sz; i++) {
+        diag1.push(i * sz + i);
+        diag2.push(i * sz + (sz - 1 - i));
+      }
+      lines.push(diag1, diag2);
+
+      let reachCount = 0;
+      let bingoCount = 0;
+      const reachCellIndices = new Set();
+      const bingoCellIndices = new Set();
+
+      lines.forEach(line => {
+        const openInLine = line.filter(cellIdx => openedSet.has(ids[cellIdx]));
+        if (openInLine.length === sz) {
+          bingoCount++;
+          line.forEach(cellIdx => bingoCellIndices.add(cellIdx));
+        } else if (openInLine.length === sz - 1) {
+          reachCount++;
+          line.forEach(cellIdx => reachCellIndices.add(cellIdx));
+        }
+      });
+
+      if (updateState) {
+        playerState.reachCount = reachCount;
+        playerState.bingoCount = bingoCount;
+      }
+      return { reachCount, bingoCount, reachCellIndices, bingoCellIndices };
+    }
+
+    function triggerBingoCelebration(bingoCount) {
+      document.getElementById("bingoModalSub").textContent =
+        `${playerState.name ? playerState.name + "さん、" : ""}${bingoCount}ラインBINGO達成！ぜひチャットやマイクでみんなにシェアしましょう！`;
+      document.getElementById("bingoModal").classList.remove("hidden");
+
+      if (typeof confetti === "function") {
+        confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+        setTimeout(() => confetti({ particleCount: 60, spread: 100, origin: { y: 0.5 } }), 350);
+      }
+    }
+
+    window.closeBingoModal = () => document.getElementById("bingoModal").classList.add("hidden");
+
+    window.copyPlayerChatReport = () => {
+      const req = hostState.gridSize * hostState.gridSize;
+      const nameStr = playerState.name || "名無し参加者";
+      const roundStr = playerState.round ? `（第${playerState.round}回）` : "";
+      const statusStr = playerState.bingoCount > 0
+        ? `🎉 ${playerState.bingoCount} BINGO達成！！`
+        : playerState.reachCount > 0
+          ? `🔥 ${playerState.reachCount} リーチ！`
+          : `プレイ中`;
+
+      const text = [
+        `【食物アレルギーあるあるビンゴ 進捗報告】`,
+        `お名前：${nameStr}｜${playerState.date}${roundStr}`,
+        `状況：${statusStr}（オープン ${playerState.openedIds.length}/${req}マス）`,
+        generatePlayerProgressCode()
+      ].join("\n");
+
+      navigator.clipboard.writeText(text).then(() => {
+        showToast("進捗報告（進捗コード付き）をコピーしました！チャットに貼り付けてください", "📋");
+      });
+    };
+
+    // =========================================================================
+    // Utilities
+    // =========================================================================
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // =========================================================================
+    // Boot
+    // =========================================================================
+    loadInitialStates();
+    applyRoleUI();
+    connectFirebase();
+    if (currentRole === "player") {
+      persistPlayerState();
+    }
+  </script>
+</body>
+</html>
